@@ -1,6 +1,6 @@
 # FinanceCore.jl release notes
 
-## v3.0.3
+## v3.1.0
 
 ### Roots 3 is allowed, Roots 1 is not
 
