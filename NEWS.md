@@ -1,5 +1,21 @@
 # FinanceCore.jl release notes
 
+## v3.1.0
+
+### Roots 3 is allowed, Roots 1 is not
+
+FinanceCore now requires Roots 2 or 3 (`Roots = "2, 3"`, where it was `"1.0.12, 2"`).
+
+- **Roots 3.** FinanceModels already allowed it, so FinanceCore held environments with both
+  packages at Roots 2.3.0. There are no code changes: the only use is `Roots.find_zeros` in
+  `irr`'s fallback search, and the test suite passes with Roots 3.0.16.
+- **Roots 1 is dropped.** Roots 2.0 was released in 2022, and FinanceModels already requires
+  Roots 2. An environment that pins Roots 1 stays on FinanceCore 3.0.2.
+
+Code compiled ahead of time (WebAssembly through WasmCodegen.jl, `juliac --trim=safe`) needs
+Roots 3 for the root searches in FinanceModels' bootstrap fit: Roots 2's solvers reach `display`
+behind a run-time `verbose` keyword, which such a compiler rejects.
+
 ## v3.0.2
 
 ### `irr` returns the force it solved
