@@ -522,6 +522,22 @@ FinanceCore.accumulation(::LinearDiscount, t) = 1 / (1 - t / 100)
             @test a - p(b) ≈ Periodic(0.01, 1)
         end
 
+        @testset "a number acts on the nominal rate and keeps the compounding" begin
+            for cf in (Continuous(), Periodic(1), Periodic(2), Periodic(12)), x in (0.04, 0.2, 0.04f0, 1 // 25, ForwardDiff.Dual(0.04, 1.0))
+                r = Rate(x, cf)
+                for y in (0.01, 1, 0.5f0, 1 // 4)
+                    @test r + y === Rate(rate(r) + y, cf)
+                    @test y + r === Rate(rate(r) + y, cf)
+                    @test r - y === Rate(rate(r) - y, cf)
+                    @test y - r === Rate(y - rate(r), cf)
+                    @test r * y === Rate(rate(r) * y, cf)
+                    @test y * r === Rate(y * rate(r), cf)
+                    @test r / y === Rate(rate(r) / y, cf)
+                    @test (r + y).compounding === cf
+                end
+            end
+        end
+
         @testset "Rate and Rate" begin
             r = Periodic(0.04, 2) - Periodic(0.01, 2)
             @test r ≈ Periodic(0.03, 2)
