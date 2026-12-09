@@ -436,7 +436,7 @@ forward(rate::T, from, to) where {T <: Rate} = rate
 
 # Arithmetic with a number acts on the nominal rate and keeps the compounding. It is defined for the
 # two conventions whose `Rate(nominal, compounding)` constructor is defined here.
-const __NominalRate = Rate{<:Real, <:Union{Continuous, Periodic}}
+const __NominalRate = Union{Rate{<:Real, <:Continuous}, Rate{<:Real, <:Periodic}}
 
 """
     +(Rate, T<:Real)

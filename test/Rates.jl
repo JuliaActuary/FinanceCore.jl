@@ -526,10 +526,12 @@ FinanceCore.accumulation(::LinearDiscount, t) = 1 / (1 - t / 100)
             # the rate of the same convention built from the nominal arithmetic
             quoted(x, ::Continuous) = Continuous(x)
             quoted(x, cf::Periodic) = Periodic(x, cf.frequency)
-            same(a, b) = typeof(a) === typeof(b) && isequal(a.continuous_value, b.continuous_value) && a.compounding === b.compounding
+            # ForwardDiff 0.10's `isequal` compares only a dual's value, so compare the partials too
+            parts(x) = x isa ForwardDiff.Dual ? (ForwardDiff.value(x), Tuple(ForwardDiff.partials(x))) : x
+            same(a, b) = typeof(a) === typeof(b) && isequal(parts(a.continuous_value), parts(b.continuous_value)) && a.compounding === b.compounding
             for cf in (Continuous(), Periodic(1), Periodic(2), Periodic(12)), x in (0.04, 0.04f0, 1 // 25, big"0.04", ForwardDiff.Dual(0.04, 1.0))
                 r = Rate(x, cf)
-                for y in (0.01, 1, 0.5f0, 1 // 4, big"0.01")
+                for y in (0.01, 1, 0.5f0, 1 // 4, big"0.01", ForwardDiff.Dual(0.01, 2.0))
                     @test same(r + y, quoted(rate(r) + y, cf))
                     @test same(y + r, quoted(rate(r) + y, cf))
                     @test same(r - y, quoted(rate(r) - y, cf))
@@ -539,6 +541,9 @@ FinanceCore.accumulation(::LinearDiscount, t) = 1 / (1 - t / 100)
                     @test same(r / y, quoted(rate(r) / y, cf))
                 end
             end
+            # as on the old per-convention methods, a rate whose convention parameter is
+            # not one concrete convention has no arithmetic method
+            @test !applicable(+, Rate{Float64, Union{Continuous, Periodic}}(0.04, Continuous()), 1)
             # the methods carry the `+` docstring
             documented = keys(Base.Docs.meta(FinanceCore)[Base.Docs.Binding(Base, :+)].docs)
             for T in (Rate{Float64, Continuous}, Rate{Float64, Periodic})
