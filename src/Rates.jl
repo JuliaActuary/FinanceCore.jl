@@ -434,6 +434,10 @@ return `rate`. Other packages add methods for their models, such as FinanceModel
 forward(rate::T, to) where {T <: Rate} = rate
 forward(rate::T, from, to) where {T <: Rate} = rate
 
+# Arithmetic with a number acts on the nominal rate and keeps the compounding. It is defined for the
+# two conventions whose `Rate(nominal, compounding)` constructor is defined here.
+const __NominalRate = Union{Rate{<:Real, <:Continuous}, Rate{<:Real, <:Periodic}}
+
 """
     +(Rate, T<:Real)
     +(T<:Real, Rate)
@@ -470,19 +474,8 @@ julia> Continuous(Periodic(0.04, 1)) + Continuous(0.01)   # the same sum in eith
 Continuous(0.0492207131532813)
 ```
 """
-function Base.:+(a::Rate{N, T}, b::Real) where {N, T <: Continuous}
-    return Continuous(rate(a) + b)
-end
-function Base.:+(a::Real, b::Rate{N, T}) where {N, T <: Continuous}
-    return Continuous(rate(b) + a)
-end
-
-function Base.:+(a::Rate{N, T}, b::Real) where {N, T <: Periodic}
-    return Periodic(rate(a) + b, a.compounding.frequency)
-end
-function Base.:+(a::Real, b::Rate{N, T}) where {N, T <: Periodic}
-    return Periodic(rate(b) + a, b.compounding.frequency)
-end
+Base.:+(a::__NominalRate, b::Real) = Rate(rate(a) + b, a.compounding)
+Base.:+(a::Real, b::__NominalRate) = Rate(rate(b) + a, b.compounding)
 
 function Base.:+(a::T, b::U) where {T <: Rate, U <: Rate}
     a_rate = rate(a)
@@ -510,19 +503,8 @@ julia> Periodic(0.04, 2) - 0.01
 Periodic(0.03, 2)
 ```
 """
-function Base.:-(a::Rate{N, T}, b::Real) where {N, T <: Continuous}
-    return Continuous(rate(a) - b)
-end
-function Base.:-(a::Real, b::Rate{N, T}) where {N, T <: Continuous}
-    return Continuous(a - rate(b))
-end
-
-function Base.:-(a::Rate{N, T}, b::Real) where {N, T <: Periodic}
-    return Periodic(rate(a) - b, a.compounding.frequency)
-end
-function Base.:-(a::Real, b::Rate{N, T}) where {N, T <: Periodic}
-    return Periodic(a - rate(b), b.compounding.frequency)
-end
+Base.:-(a::__NominalRate, b::Real) = Rate(rate(a) - b, a.compounding)
+Base.:-(a::Real, b::__NominalRate) = Rate(a - rate(b), b.compounding)
 function Base.:-(a::T, b::U) where {T <: Rate, U <: Rate}
     a_rate = rate(a)
     b_rate = rate(convert(a.compounding, b))
@@ -536,19 +518,8 @@ end
 
 The multiplication of a Rate with a scalar will inherit the type of the `Rate`, or the first argument's type if both are `Rate`s.
 """
-function Base.:*(a::Rate{N, T}, b::Real) where {N, T <: Continuous}
-    return Continuous(rate(a) * b)
-end
-function Base.:*(a::Real, b::Rate{N, T}) where {N, T <: Continuous}
-    return Continuous(a * rate(b))
-end
-
-function Base.:*(a::Rate{N, T}, b::Real) where {N, T <: Periodic}
-    return Periodic(rate(a) * b, a.compounding.frequency)
-end
-function Base.:*(a::Real, b::Rate{N, T}) where {N, T <: Periodic}
-    return Periodic(a * rate(b), b.compounding.frequency)
-end
+Base.:*(a::__NominalRate, b::Real) = Rate(rate(a) * b, a.compounding)
+Base.:*(a::Real, b::__NominalRate) = Rate(a * rate(b), b.compounding)
 
 
 """
@@ -556,13 +527,7 @@ end
 
 The division of a Rate with a scalar will inherit the type of the `Rate`, or the first argument's type if both are `Rate`s.
 """
-function Base.:/(a::Rate{N, T}, b::Real) where {N, T <: Continuous}
-    return Continuous(rate(a) / b)
-end
-
-function Base.:/(a::Rate{N, T}, b::Real) where {N, T <: Periodic}
-    return Periodic(rate(a) / b, a.compounding.frequency)
-end
+Base.:/(a::__NominalRate, b::Real) = Rate(rate(a) / b, a.compounding)
 
 """
     <(a::Rate, b::Rate)
