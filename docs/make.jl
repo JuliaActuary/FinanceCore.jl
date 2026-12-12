@@ -15,6 +15,7 @@ makedocs(;
     ),
     pages = [
         "Home" => "index.md",
+        "Migration Guide" => "migration.md",
     ]
 )
 
