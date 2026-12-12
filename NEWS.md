@@ -1,5 +1,20 @@
 # FinanceCore.jl release notes
 
+## v3.3.0
+
+### `pv` converts a plain-number rate once on every collection
+
+`pv(0.04, amounts, times)` converted the number to a `Rate` once when `amounts` was a vector, but
+for a generator, a tuple or another iterator it converted it again for every cashflow (through
+`discount(0.04, t)`, which builds `Rate(0.04)` and takes its `log1p`). The conversion now happens
+once on every path. On 1000 amounts from a generator, `pv(0.04, amounts, times)` takes 2.5 μs where
+it took 4.7 μs, the same as `pv(Rate(0.04), amounts, times)`; with a ForwardDiff dual rate it takes
+2.6 μs where it took 6.3 μs. Ten amounts in a tuple take 28 ns where they took 46 ns.
+
+Results are unchanged: `discount(0.04, t)` is defined as `discount(Rate(0.04), t)`, so every term
+is the same bits. The method `present_value(::Real, ::AbstractVector, times)` is gone; the general
+method now does its conversion, for vectors as before.
+
 ## v3.1.0
 
 ### Roots 3 is allowed, Roots 1 is not

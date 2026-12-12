@@ -70,6 +70,31 @@ Base.eltype(::Type{OnePass{T}}) where {T} = T
         @test same(pv(0.05, x, 1:40), index_range_sum(Rate(0.05), x, 1:40))
     end
 
+    @testset "a plain-number rate is the same Rate on every path" begin
+        # A number is converted to a `Rate` once per collection; each amount used to convert it
+        # again through `discount(::Real, t)`, which builds the same `Rate`, so the values agree to
+        # the bit on vectors, tuples, generators and single-pass iterators.
+        x, t = [100 * sin(k) for k in 1:40], [k / 3 for k in 1:40]
+        collections = (
+            () -> (x, t),
+            () -> (Tuple(x), Tuple(t)),
+            () -> ((a for a in x), t),
+            () -> ((a for a in x), (s for s in t)),
+            () -> (x, (s for s in t)),
+            () -> (OnePass(x), OnePass(t)),
+            () -> (Cashflow.(x, t), t),
+        )
+        for y in (0.05, -0.02, 3, ForwardDiff.Dual(0.05, 1.0))
+            @test FinanceCore._collection_rate(y) === Rate(y)
+            for c in collections
+                @test pv(y, c()...) === pv(Rate(y), c()...)
+            end
+            @test pv(y, Float64[], Float64[]) === pv(Rate(y), Float64[], Float64[])
+        end
+        # rates and other models pass through
+        @test FinanceCore._collection_rate(Continuous(0.03)) === Continuous(0.03)
+    end
+
     @testset "every collection pairs amounts and times by position" begin
         r = Continuous(0.03)
         x, t = [10.0, -4.0, 7.5], [0.5, 1.25, 3.0]

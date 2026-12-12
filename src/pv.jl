@@ -54,7 +54,13 @@ julia> present_value(Continuous(0.1), Any[10, Cashflow(20, 2)])
 ```
 
 """
-present_value(r, x, times) = _sum_present_values(r, x, times)
+present_value(r, x, times) = _sum_present_values(_collection_rate(r), x, times)
+
+# A plain-number rate is converted to a `Rate` once per collection rather than once per cashflow in
+# the scalar `present_value` method below, whose `discount(::Real, t)` builds the same `Rate`, so
+# the result is unchanged.
+_collection_rate(r::Real) = Rate(r)
+_collection_rate(r) = r
 
 # Amounts and times pair by position and must have equal lengths (a shorter one would drop
 # payments), except that no amounts are worth zero whatever the times. Neither method builds a
@@ -91,12 +97,6 @@ function _sum_present_values(r, x, times)
     return total
 end
 _throw_length_mismatch() = throw(DimensionMismatch("amounts and times have different lengths"))
-
-# Convert scalar rates once per collection rather than once per cashflow in the
-# scalar `present_value` method below.
-function present_value(r::Real, x::AbstractVector, times)
-    return present_value(Rate(r), x, times)
-end
 
 function present_value(r, x)
     isempty(x) && return _empty_present_value(r, eltype(values(x)), eltype(keys(x)))
