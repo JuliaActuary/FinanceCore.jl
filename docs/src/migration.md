@@ -1,87 +1,6 @@
-# FinanceCore.jl release notes
+# Migration Guide
 
-## v3.3.0
-
-### `irr` skips zero amounts in its Newton iterations
-
-A zero amount adds nothing to the pricing equation, but each Newton iteration still discounted it.
-A schedule laid out on a fine grid is mostly zeros (annual payments in monthly slots: 31 of 361
-amounts), and `irr` paid an `exp` for each of them on every iteration. Newton's kernel now skips
-exact zeros. On 361 monthly slots with 31 payments, `irr(amounts, times)` takes 1.0 μs where it
-took 5.2 μs, and with half the slots zero 2.9 μs where it took 5.2 μs. Streams without zeros take
-the same time as before, within ±3%.
-
-Results are unchanged: a zero term added nothing to either of Newton's sums, so they are the same
-to the bit, and the IRRs compared (dense, sparse, ranges of times, `Cashflow` vectors) are the same
-bits as v3.2.0's. Zero amounts that carry ForwardDiff partials still move the root, as before.
-
-With LoopVectorization loaded, a `Vector{Float64}` of amounts with `Float64` times (or a range of
-`Int` times) uses the vectorized kernel, which still discounts every slot: there the gain applies
-to `Cashflow` vectors and other inputs only.
-
-One stream solves differently: a zero amount far from the other payments, once Newton's rate turns
-negative, discounted as `0 * Inf = NaN`, which stopped Newton and sent the stream to the fallback
-search. Newton now solves it. `irr(Cashflow.([-100.0, 90.0, 0.0], [0.0, 1.0, 1.0e5]))` is
-`Periodic(-0.10000000000000003, 1)`, where the fallback gave `Periodic(-0.10000000000000012, 1)`
-(the exact rate is -0.1).
-
-### `pv` converts a plain-number rate once on every collection
-
-`pv(0.04, amounts, times)` converted the number to a `Rate` once when `amounts` was a vector, but
-for a generator, a tuple or another iterator it converted it again for every cashflow (through
-`discount(0.04, t)`, which builds `Rate(0.04)` and takes its `log1p`). The conversion now happens
-once on every path. On 1000 amounts from a generator, `pv(0.04, amounts, times)` takes 2.5 μs where
-it took 4.7 μs, the same as `pv(Rate(0.04), amounts, times)`; with a ForwardDiff dual rate it takes
-2.6 μs where it took 6.3 μs. Ten amounts in a tuple take 28 ns where they took 46 ns.
-
-Results are unchanged: `discount(0.04, t)` is defined as `discount(Rate(0.04), t)`, so every term
-is the same bits. The method `present_value(::Real, ::AbstractVector, times)` is gone; the general
-method now does its conversion, for vectors as before.
-
-## v3.1.0
-
-### Roots 3 is allowed, Roots 1 is not
-
-FinanceCore now requires Roots 2 or 3 (`Roots = "2, 3"`, where it was `"1.0.12, 2"`).
-
-- **Roots 3.** FinanceModels already allowed it, so FinanceCore held environments with both
-  packages at Roots 2.3.0. There are no code changes: the only use is `Roots.find_zeros` in
-  `irr`'s fallback search, and the test suite passes with Roots 3.0.16.
-- **Roots 1 is dropped.** Roots 2.0 was released in 2022, and FinanceModels already requires
-  Roots 2. An environment that pins Roots 1 stays on FinanceCore 3.0.2.
-
-Code compiled ahead of time (WebAssembly through WasmCodegen.jl, `juliac --trim=safe`) needs
-Roots 3 for the root searches in FinanceModels' bootstrap fit: Roots 2's solvers reach `display`
-behind a run-time `verbose` keyword, which such a compiler rejects.
-
-## v3.0.2
-
-### `irr` returns the force it solved
-
-`irr` solves for a force of interest and quotes it as an annual effective rate. It built that rate
-from the nominal value `expm1(force)`, which recomputed the stored force as `log1p(expm1(force))`.
-For a force below about -37 the nominal rate rounds to -1, so the stored force became `-Inf`:
-`irr([-100.0, 60.0], [0.0, 0.01])` solves at `log(0.6) / 0.01 ≈ -51.08`, but discounting with the
-returned rate gave `Inf`, and the present value of the two payments at their own IRR was `NaN`.
-
-The returned rate now carries the solved force exactly, as `convert(Periodic(1), Continuous(force))`
-does, so it reprices the cashflows to zero. `rate(irr(...))` is unchanged (it is still
-`expm1(force)`). Discount factors from a returned rate can differ in the last bits, since the
-stored force no longer passes through the nominal-rate round trip.
-
-## v3.0.1
-
-### Faster first `irr`
-
-The first `irr` call in a session took 0.77 s on Julia 1.13, nearly all of it compiling the robust
-fallback solver (`Roots.find_zeros` and the sorting and filtering around it), although Newton's
-method converges for typical cashflows and the fallback never runs. The fallback is now called
-through an inference barrier, so it compiles only when Newton fails, and FinanceCore precompiles
-`irr`, `present_value`, `discount` and `accumulation` over common rate and cashflow types. The
-first `irr` call takes 0.005 s and the first `present_value` 0.008 s (was 0.035 s). Loading
-FinanceCore takes the same time, warm calls are unchanged, and results are identical.
-
-## v3.0.0
+## v2.x to v3.0
 
 ### Valuation composes
 
@@ -167,7 +86,7 @@ string; it now throws a `MethodError`.
 A `Rate` prints its nominal rate with `show`, so the number type survives: `Periodic(0.05f0, 2)`
 prints as `Periodic(0.05f0, 2)`, where 2.x printed `Periodic(0.05, 2)`.
 
-### Migration
+### Summary
 
 | Before (2.x) | Now (3.0) |
 |---|---|
