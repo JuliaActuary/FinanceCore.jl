@@ -1,5 +1,30 @@
 # FinanceCore.jl release notes
 
+## v3.3.0
+
+### `irr` skips zero amounts in its Newton iterations
+
+A zero amount adds nothing to the pricing equation, but each Newton iteration still discounted it.
+A schedule laid out on a fine grid is mostly zeros (annual payments in monthly slots: 31 of 361
+amounts), and `irr` paid an `exp` for each of them on every iteration. Newton's kernel now skips
+exact zeros. On 361 monthly slots with 31 payments, `irr(amounts, times)` takes 1.0 μs where it
+took 5.2 μs, and with half the slots zero 2.9 μs where it took 5.2 μs. Streams without zeros take
+the same time as before, within ±3%.
+
+Results are unchanged: a zero term added nothing to either of Newton's sums, so they are the same
+to the bit, and the IRRs compared (dense, sparse, ranges of times, `Cashflow` vectors) are the same
+bits as v3.2.0's. Zero amounts that carry ForwardDiff partials still move the root, as before.
+
+With LoopVectorization loaded, a `Vector{Float64}` of amounts with `Float64` times (or a range of
+`Int` times) uses the vectorized kernel, which still discounts every slot: there the gain applies
+to `Cashflow` vectors and other inputs only.
+
+One stream solves differently: a zero amount far from the other payments, once Newton's rate turns
+negative, discounted as `0 * Inf = NaN`, which stopped Newton and sent the stream to the fallback
+search. Newton now solves it. `irr(Cashflow.([-100.0, 90.0, 0.0], [0.0, 1.0, 1.0e5]))` is
+`Periodic(-0.10000000000000003, 1)`, where the fallback gave `Periodic(-0.10000000000000012, 1)`
+(the exact rate is -0.1).
+
 ## v3.1.0
 
 ### Roots 3 is allowed, Roots 1 is not
