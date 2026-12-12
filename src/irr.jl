@@ -234,17 +234,25 @@ function _irr_accumulator_type(r, ::Type{A}, ::Type{T}) where {A, T}
     return isconcretetype(S) ? S : typeof(r)
 end
 
-# Base @simd implementation
+# Base @simd implementation. Exact-zero amounts are skipped: they add nothing to either sum, and
+# a payment schedule on a fine grid (monthly slots for annual payments) is mostly zeros, each of
+# which would cost an `exp`. Base's `exp` does not vectorize, so the loop runs one term at a time
+# and the test does not slow dense streams. Skipping also keeps a zero far from the origin from
+# evaluating as 0 * Inf, as in the fallback (see `_nonzero`). Without the test, `@simd` let the
+# compiler fuse `d += a * -t` into one multiply-add; `muladd` keeps that fusion, so the sums are
+# unchanged.
 function __pv_div_pv′(::SimdBackend, r, cashflows, times, t0)
     S = _irr_accumulator_type(r, _flow_types(cashflows, times)...)
     n = zero(S)
     d = zero(S)
     @inbounds @simd for i in eachindex(cashflows)
         cf, τ = _flow(cashflows, times, i)
-        t = _elapsed(τ, t0)
-        a = cf * exp(-r * t)
-        n += a
-        d += a * -t
+        if !iszero(cf)
+            t = _elapsed(τ, t0)
+            a = cf * exp(-r * t)
+            n += a
+            d = muladd(a, -t, d)
+        end
     end
     return _newton_step(n, d)
 end

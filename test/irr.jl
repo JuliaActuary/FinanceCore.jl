@@ -198,6 +198,53 @@ end
     @test isnothing(FinanceCore._irr_force(Cashflow{Float64, Float64}[], nothing))
 end
 
+@testset "Newton's kernel skips zero amounts" begin
+    # Every term, zeros included, as the kernel's sums were defined before it skipped zeros.
+    function every_term(r, cfs, times, t0)
+        n = d = 0.0
+        for (cf, τ) in zip(cfs, times)
+            t = τ - t0
+            a = cf * exp(-r * t)
+            n += a
+            d = muladd(a, -t, d)
+        end
+        return n / d
+    end
+    kernel(r, cfs, times, t0) = FinanceCore.__pv_div_pv′(FinanceCore.SimdBackend(), r, cfs, times, t0)
+    # annual payments on a monthly grid: 31 of 361 amounts are nonzero
+    sparse = zeros(361)
+    sparse[1] = -100.0
+    sparse[13:12:end] .= 5.0
+    sparse[end] += 100.0
+    monthly = collect(0:360) ./ 12
+    kept = findall(!iszero, sparse)
+    dense = [-100.0; fill(0.6, 360)]
+    for r in (-0.05, 0.001, 0.04, 0.2), t0 in (0.0, 0.5)
+        # skipping a zero leaves both sums as they were, to the bit
+        @test kernel(r, sparse, monthly, t0) === every_term(r, sparse, monthly, t0)
+        @test kernel(r, dense, monthly, t0) === every_term(r, dense, monthly, t0)
+        @test kernel(r, Cashflow.(sparse, monthly), nothing, t0) === every_term(r, sparse, monthly, t0)
+        # and the sparse stream gives what its nonzero amounts alone give
+        @test kernel(r, sparse, monthly, t0) === kernel(r, sparse[kept], monthly[kept], t0)
+    end
+    @test irr(Cashflow.(sparse, monthly)) === irr(Cashflow.(sparse[kept], monthly[kept]))
+
+    # A zero far from the others no longer evaluates as 0 * Inf once the rate is negative:
+    # Newton solves this stream instead of handing it to the fallback.
+    far_zero = Cashflow.([-100.0, 90.0, 0.0], [0.0, 1.0, 1.0e5])
+    @test FinanceCore._irr_newton(far_zero, nothing, 0.0) ≈ log(0.9) rtol = 1.0e-14
+    @test rate(irr(far_zero)) ≈ -0.1 rtol = 1.0e-14
+
+    # Zero amounts that carry partials still move the root: each has d(rate)/daⱼ = (1 + i)⋅vⱼ / S,
+    # with vⱼ = exp(-f⋅tⱼ) and S = Σ tₖ⋅aₖ⋅vₖ at the solved force f.
+    grad = ForwardDiff.gradient(a -> rate(irr(a, monthly)), sparse)
+    f = log1p(rate(irr(sparse, monthly)))
+    v = exp.(-f .* monthly)
+    S = sum(monthly .* sparse .* v)
+    @test grad ≈ exp(f) .* v ./ S rtol = 1.0e-10
+    @test all(!iszero, grad[sparse .== 0])
+end
+
 @testset "integer times of any width" begin
     # Times from the origin are taken in floating point: an unsigned time wrapped on negation in
     # Newton's derivative sum, and on subtraction from a later origin; narrow times overflowed.
