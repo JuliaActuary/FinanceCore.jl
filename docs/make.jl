@@ -1,5 +1,6 @@
 using FinanceCore
 using Documenter
+using DocumenterCodeBlocks
 
 DocMeta.setdocmeta!(FinanceCore, :DocTestSetup, :(using FinanceCore); recursive = true)
 
@@ -16,7 +17,8 @@ makedocs(;
     pages = [
         "Home" => "index.md",
         "Migration Guide" => "migration.md",
-    ]
+    ],
+    plugins = [CodeBlocks()]
 )
 
 deploydocs(;
