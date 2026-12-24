@@ -246,13 +246,13 @@ function Base.convert(cf::T, r::R) where {R <: Real} where {T <: Frequency}
 end
 
 function Continuous(r::Rate{<:Any, <:Periodic})
-    return convert.(Continuous(), r)
+    return convert(Continuous(), r)
 end
 function Continuous(r::Rate{<:Any, <:Continuous})
     return r
 end
 function Periodic(r::Rate{<:Any, <:Frequency}, frequency::Integer)
-    return convert.(Periodic(frequency), r)
+    return convert(Periodic(frequency), r)
 end
 
 
